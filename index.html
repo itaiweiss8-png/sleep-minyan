@@ -48,6 +48,31 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .target-res div{text-align:center}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px;vertical-align:middle}
 .dot.ok{background:#2fb344}.dot.bad{background:#e03131}.dot.wait{background:#f59f00}
+
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.top h1{margin:0;font-size:1.4rem}
+.tools{display:flex;gap:8px;align-items:center}
+.dotbtn{display:inline-flex;align-items:center;border-radius:99px;padding:8px 10px}
+.dotbtn .dot{margin:0;width:12px;height:12px}
+.nav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.nav .day{flex:1;border:0;background:none;font-size:1.2rem;font-weight:700;padding:6px 0}
+.center{text-align:center}
+.hero{background:var(--card);border:2px solid var(--acc2);border-radius:14px;padding:16px;margin:10px 0 14px;text-align:center}
+.hero .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 14px}
+.hero .big{font-size:2.5rem;font-weight:700;font-variant-numeric:tabular-nums;direction:ltr;line-height:1.15;color:var(--acc)}
+.hero .big.sm{font-size:1.6rem;color:var(--acc2);padding-top:.5rem}
+.arrbar{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:4px}
+.pm{width:3rem;font-size:1.05rem;padding:6px 0}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{display:flex;gap:12px;align-items:flex-start;padding:0 0 14px;position:relative}
+.tl li::before{content:"";position:absolute;inset-inline-start:5px;top:16px;bottom:-4px;width:2px;background:var(--line)}
+.tl li:last-child{padding-bottom:0}.tl li:last-child::before{display:none}
+.tl .d{width:12px;height:12px;border-radius:50%;background:var(--acc2);margin-top:7px;flex:none;position:relative}
+.tl .tm{font-weight:700;direction:ltr;font-variant-numeric:tabular-nums;display:inline-block;min-width:6.2rem;text-align:start}
+.tl li.k .d{background:var(--acc)}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;width:calc(100% - 24px);max-width:520px;max-height:88vh;overflow:auto;padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+:root.shabbat{--acc:#c58a00;--acc2:#8f63d9}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -59,135 +84,87 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 </head>
 <body>
 <main>
-<h1>שינה וזמני תפילה</h1>
-
-<!-- תאריך ומקור נתונים -->
-<section>
-<div class="show" id="shown"></div>
-<span class="note" id="now"></span>
-<span class="note" id="why"></span>
-<span class="note" id="src"></span>
-<span class="note"><span id="dot" class="dot wait"></span><span id="sync"></span></span>
-<div class="btns">
-<input id="dt" type="date" dir="ltr" aria-label="בחר תאריך" style="width:9.5rem">
-<button id="auto" type="button">חזרה ליום האוטומטי</button>
+<div class="top">
+  <h1>שינה וזמני תפילה</h1>
+  <div class="tools">
+    <button id="dotbtn" class="dotbtn" type="button" aria-label="מצב עדכון הנתונים"><span id="dot" class="dot wait"></span></button>
+    <button id="setbtn" type="button">⚙ הגדרות</button>
+  </div>
 </div>
+<section id="pop" hidden>
+  <span class="note" id="sync"></span>
+  <span class="note" id="src"></span>
+  <div class="btns"><button id="refresh" type="button">רענן עכשיו</button></div>
 </section>
 
-<!-- 1. זמני היום (קשיחים) -->
+<div class="nav">
+  <button id="prev" type="button">→ יום קודם</button>
+  <button id="daybtn" class="day" type="button" aria-label="בחר תאריך"><span id="shown"></span></button>
+  <button id="next" type="button">יום הבא ←</button>
+</div>
+<input id="dt" type="date" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px" tabindex="-1">
+<span class="note center" id="now"></span>
+<span class="note center" id="why"></span>
+<div class="btns" style="justify-content:center"><button id="auto" type="button">חזרה להיום האוטומטי</button></div>
+
+<div class="hero">
+  <small id="hero-sub"></small>
+  <div class="two">
+    <div><small>קימה</small><div class="big" id="res-wake">--:--</div></div>
+    <div><small>שינה (בין)</small><div class="big sm" id="res-sleep">--:--</div></div>
+  </div>
+  <small>זמן הגעה למניין</small>
+  <div class="arrbar">
+    <button class="pm" id="arr-m" type="button">−5</button>
+    <input id="t-arr" type="time" dir="ltr" value="07:45" aria-label="זמן הגעה למניין">
+    <button class="pm" id="arr-p" type="button">+5</button>
+  </div>
+  <small id="res-warn" style="color:var(--acc);font-weight:700;margin-top:8px"></small>
+</div>
+
 <section>
-<h2>
-  <span>1. זמני היום (קשיחים)</span>
-  <select id="sel" aria-label="שיטת קריאת שמע" style="width:auto;font-size:.88rem;padding:3px 8px">
-    <option value="mga">לפי מגן אברהם</option>
-    <option value="gra">לפי גר״א</option>
-  </select>
-</h2>
-<div class="grid3">
+<h2>ציר זמן</h2>
+<ol class="tl" id="tl"></ol>
+</section>
+
+<section class="red">
+<h2>הקו האדום (המניין האחרון)</h2>
+<div class="chips" id="red-mode-btns" style="margin-bottom:6px">
+  <button type="button" class="chip active" data-redmode="hodu">מגיע להודו (20 דק׳ לפני סוף ק״ש)</button>
+  <button type="button" class="chip" data-redmode="korb">מגיע לקורבנות (35 דק׳ לפני סוף ק״ש)</button>
+</div>
+<div class="row"><span class="l">תחילת יעד המניין<small id="red-target-note"></small></span><span class="t" id="red-target"></span></div>
+<div class="row"><span class="l">הגעה לבית הכנסת<small>פחות זמן תפילין וברכות</small></span><span class="t" id="red-arr"></span></div>
+<div class="row key"><span class="l">קימה אחרונה בהחלט<small>כולל זמן קימה והליכה</small></span><span class="t" id="red-wake"></span></div>
+<div class="row"><span class="l">טווח כניסה לשינה<small id="red-sl-note"></small></span><span class="t" id="red-sleep"></span></div>
+</section>
+
+<section>
+<h2>זמני היום</h2>
+<div class="grid3" style="grid-template-columns:1fr 1fr">
   <div class="box"><span class="lbl">הנץ החמה</span><span class="val" id="d-netz"></span></div>
   <div class="box"><span class="lbl">סוף זמן תפילה</span><span class="val" id="d-tef"></span></div>
 </div>
 <small id="tefnote" style="margin-top:8px"></small>
 </section>
 
-<!-- 2. מדדים אישיים -->
-<section>
-<h2>2. מדדים אישיים (משפיעים על ההשכמה)</h2>
-
-<div class="prow">
-  <label for="wk">זמן לקום והתארגנות בבית (דקות)</label>
-  <input id="wk" type="number" min="0" max="90" step="5" value="20">
-  <input id="wk_r" type="range" min="0" max="90" step="5" aria-label="זמן לקום">
-</div>
-
-<div class="prow">
-  <div>
-    <label for="tr">הגעה לבית הכנסת (דקות)</label>
-    <div class="chips">
-      <button type="button" class="chip" data-tr="1">מכון מאיר (1 דק׳)</button>
-      <button type="button" class="chip" data-tr="3">נץ (3 דק׳)</button>
-      <button type="button" class="chip" data-tr="10">10 דק׳</button>
-    </div>
-  </div>
-  <input id="tr" type="number" min="0" max="60" step="1" value="3">
-  <input id="tr_r" type="range" min="0" max="60" step="1" aria-label="הגעה לבית הכנסת">
-</div>
-
-<div class="prow">
-  <label for="rd">תפילין וברכות השחר בביהכ״נ (דקות)</label>
-  <input id="rd" type="number" min="0" max="45" step="5" value="15">
-  <input id="rd_r" type="range" min="0" max="45" step="5" aria-label="קריאה לבד בביהכנ">
-</div>
-
-<div class="prow">
-  <label for="sl_min">שינה מינימלית (שעות)</label>
-  <input id="sl_min" type="number" min="4" max="9" step="0.25" value="6.5">
-  <input id="sl_min_r" type="range" min="4" max="9" step="0.25" aria-label="שינה מינימלית">
-</div>
-
-<div class="prow">
-  <label for="sl_max">שינה מקסימלית / רגילה (שעות)</label>
-  <input id="sl_max" type="number" min="4" max="11" step="0.25" value="7.5">
-  <input id="sl_max_r" type="range" min="4" max="11" step="0.25" aria-label="שינה מקסימלית">
-</div>
-
-<small id="prep-sum" style="margin-top:6px;font-weight:700"></small>
-</section>
-
-<!-- 3. זמן הגעה למניין -->
-<section>
-<h2>3. זמן הגעה למניין</h2>
-<div class="target-card">
-  <div class="target-head">
-    <div>
-      <strong>זמן הגעה למניין</strong>
-      <small>הזן את השעה שבה אתה רוצה להיות במניין</small>
-    </div>
-    <input id="t-arr" type="time" dir="ltr" value="07:45" aria-label="זמן הגעה למניין">
-  </div>
-  <div class="target-res blue">
-    <div>
-      <small>קימה</small>
-      <div class="t" id="res-wake">--:--</div>
-    </div>
-    <div>
-      <small>טווח שינה (מקס׳ - מינ׳)</small>
-      <div class="t" id="res-sleep">--:--</div>
-    </div>
-  </div>
-</div>
-<small style="margin-top:8px">הגעה לבית הכנסת: <b id="res-arr">--:--</b></small>
-<small id="res-warn" style="color:var(--acc);font-weight:700"></small>
-</section>
-
-<!-- 4. הקו האדום (המניין האחרון) -->
-<section class="red">
-<h2>4. הקו האדום (המניין האחרון)</h2>
-<div style="margin-bottom:8px">
-  <small style="margin-bottom:4px">יעד הגעה במניין האחרון (ביחס לסוף ק״ש הקשיח):</small>
-  <div class="chips" id="red-mode-btns">
-    <button type="button" class="chip active" data-redmode="hodu">מגיע להודו (20 דק׳ לפני סוף ק״ש)</button>
-    <button type="button" class="chip" data-redmode="korb">מגיע לקורבנות (15 דק׳ לפני הודו / 35 דק׳ לפני ק״ש)</button>
-  </div>
-</div>
-<div class="row">
-  <span class="l">תחילת יעד המניין<small id="red-target-note"></small></span>
-  <span class="t" id="red-target"></span>
-</div>
-<div class="row">
-  <span class="l">הגעה לבית הכנסת<small>פחות זמן תפילין וברכות</small></span>
-  <span class="t" id="red-arr"></span>
-</div>
-<div class="row key">
-  <span class="l">קימה אחרונה בהחלט<small>כולל זמן קימה והליכה</small></span>
-  <span class="t" id="red-wake"></span>
-</div>
-<div class="row">
-  <span class="l">טווח כניסה לשינה<small id="red-sl-note"></small></span>
-  <span class="t" id="red-sleep"></span>
-</div>
-</section>
-
+<dialog id="settings">
+  <h2><span>הגדרות</span><button id="setclose" type="button">סגור</button></h2>
+  <span class="note">כל שינוי נשמר אוטומטית ויישאר גם בפעם הבאה שתפתח.</span>
+  <div class="row"><label for="sel">שיטת חישוב</label>
+    <select id="sel" style="width:auto"><option value="mga">לפי מגן אברהם</option><option value="gra">לפי גר״א</option></select></div>
+  <div class="prow"><label for="wk">זמן לקום והתארגנות בבית (דקות)</label>
+    <input id="wk" type="number" min="0" max="90" step="5" value="20"><input id="wk_r" type="range" min="0" max="90" step="5" aria-label="זמן לקום"></div>
+  <div class="prow"><div><label for="tr">הגעה לבית הכנסת (דקות)</label>
+    <div class="chips"><button type="button" class="chip" data-tr="1">מכון מאיר (1 דק׳)</button><button type="button" class="chip" data-tr="3">נץ (3 דק׳)</button><button type="button" class="chip" data-tr="10">10 דק׳</button></div></div>
+    <input id="tr" type="number" min="0" max="60" step="1" value="3"><input id="tr_r" type="range" min="0" max="60" step="1" aria-label="הגעה לבית הכנסת"></div>
+  <div class="prow"><label for="rd">תפילין וברכות השחר בביהכ״נ (דקות)</label>
+    <input id="rd" type="number" min="0" max="45" step="5" value="15"><input id="rd_r" type="range" min="0" max="45" step="5" aria-label="תפילין וברכות"></div>
+  <div class="prow"><label for="sl_min">שינה מינימלית (שעות)</label>
+    <input id="sl_min" type="number" min="4" max="9" step="0.25" value="6.5"><input id="sl_min_r" type="range" min="4" max="9" step="0.25" aria-label="שינה מינימלית"></div>
+  <div class="prow"><label for="sl_max">שינה רגילה (שעות)</label>
+    <input id="sl_max" type="number" min="4" max="11" step="0.25" value="7.5"><input id="sl_max_r" type="range" min="4" max="11" step="0.25" aria-label="שינה רגילה"></div>
+</dialog>
 </main>
 <script>
 var RAW={
@@ -287,91 +264,70 @@ function pickAuto(){
 
 function render(){
   day=getDay(key);
-  var isGra=$("sel").value==="gra";
-  var ks=isGra?day.gra:day.mga;
-  var tef=isGra?day.tgra:day.tmga;
-
-  var n=nowJer();
-  $("shown").textContent="מוצג: "+label(key);
+  var isGra=$("sel").value==="gra",ks=isGra?day.gra:day.mga,tef=isGra?day.tgra:day.tmga;
+  var n=nowJer(),pp=key.split("-").map(Number),dow=new Date(Date.UTC(pp[0],pp[1]-1,pp[2])).getUTCDay();
+  document.documentElement.classList.toggle("shabbat",dow===6);
+  $("shown").textContent=label(key)+(dow===6?" · שבת":"");
   $("now").textContent="עכשיו: "+label(n.key)+", "+fmt(n.min);
   $("why").textContent=why;
-  $("src").textContent=day.site?"הזמנים הקשיחים מנתוני אתר ישיבה (ירושלים).":"אין נתונים מהאתר לתאריך זה (חישוב משוער).";
+  $("src").textContent=day.site?"הזמנים מנתוני אתר ישיבה (ירושלים).":"אין נתונים מהאתר לתאריך זה (חישוב משוער).";
   $("sync").textContent=syncMsg;
   $("auto").style.display=autoMode?"none":"";
+  $("d-netz").textContent=fmt(day.netz);$("d-tef").textContent=fmt(tef);
+  $("tefnote").textContent="סוף זמן תפילה: מג״א "+fmt(day.tmga)+" | גר״א "+fmt(day.tgra);
 
-  // 1. זמני היום הקשיחים
-  $("d-netz").textContent=fmt(day.netz);
-  $("d-tef").textContent=fmt(tef);
-  $("tefnote").textContent="סוף זמן תפילה: מג״א "+fmt(day.tmga)+"  |  גר״א "+fmt(day.tgra);
+  var wk=num("wk"),tr=num("tr"),rd=num("rd"),total=wk+tr+rd,slMin=num("sl_min")*60,slMax=num("sl_max")*60;
 
-  // 2. מדדים אישיים
-  var wk=num("wk"),tr=num("tr"),rd=num("rd");
-  var totalPrep=wk+tr+rd;
-  $("prep-sum").textContent="סה״כ זמן הכנה מקימה עד תחילת תפילה/ק״ש: "+totalPrep+" דקות ("+wk+" קימה + "+tr+" הליכה + "+rd+" תפילין)";
-
-  var slMin=num("sl_min")*60;
-  var slMax=num("sl_max")*60;
-
-  // 3. הקו האדום
-  var offset=redMode==="hodu"?20:(redMode==="korb"?35:0);
-  var redTarget=ks-offset;
-  var redArr=redTarget-rd;
-  var redWake=redTarget-totalPrep;
-
+  var offset=redMode==="korb"?35:20,redTarget=ks-offset;
   $("red-target").textContent=fmt(redTarget);
-  $("red-target-note").textContent=redMode==="hodu"?"הודו של המניין האחרון (20 דק׳ לפני סוף ק״ש)":(redMode==="korb"?"קורבנות של המניין האחרון (15 דק׳ לפני הודו)":"סוף זמן ק״ש הקשיח");
-  $("red-arr").textContent=fmt(redArr);
-  $("red-wake").textContent=fmt(redWake);
-  $("red-sleep").textContent=fmt(redWake-slMax)+" – "+fmt(redWake-slMin);
-  $("red-sl-note").textContent="כניסה לשינה בין "+num("sl_max")+" ש׳ (מקס׳) ל-"+num("sl_min")+" ש׳ (מינ׳)";
+  $("red-target-note").textContent=redMode==="korb"?"קורבנות של המניין האחרון":"הודו של המניין האחרון";
+  $("red-arr").textContent=fmt(redTarget-rd);
+  $("red-wake").textContent=fmt(redTarget-total);
+  $("red-sleep").textContent=fmt(redTarget-total-slMax)+" – "+fmt(redTarget-total-slMin);
+  $("red-sl-note").textContent="כניסה לשינה בין "+num("sl_max")+" ש׳ (רגילה) ל-"+num("sl_min")+" ש׳ (מינ׳)";
 
-  // 3. זמן הגעה למניין
-  var tArr=parse($("t-arr").value);
-  if(tArr!==null){
-    var wakeA=tArr-totalPrep;
-    $("res-wake").textContent=fmt(wakeA);
-    $("res-sleep").textContent=fmt(wakeA-slMax)+" – "+fmt(wakeA-slMin);
-    $("res-arr").textContent=fmt(tArr-rd);
+  var tArr=parse($("t-arr").value),tl=$("tl");
+  $("hero-sub").textContent="הלילה שלפני "+label(key);
+  if(tArr===null){$("res-wake").textContent="--:--";$("res-sleep").textContent="--:--";$("res-warn").textContent="";tl.innerHTML="";}
+  else{
+    var wake=tArr-total;
+    $("res-wake").textContent=fmt(wake);
+    $("res-sleep").textContent=fmt(wake-slMax)+" – "+fmt(wake-slMin);
     $("res-warn").textContent=tArr>redTarget?"השעה הזו אחרי הקו האדום ("+fmt(redTarget)+"). המניין האחרון מתחיל לפניה.":"";
-  }else{
-    $("res-wake").textContent="--:--";$("res-sleep").textContent="--:--";
-    $("res-arr").textContent="--:--";$("res-warn").textContent="";
+    var it=[
+      [fmt(wake-slMax)+"–"+fmt(wake-slMin),"נכנס לשינה","בין "+num("sl_max")+" ל-"+num("sl_min")+" שעות שינה",0],
+      [fmt(wake),"קימה","",1],
+      [fmt(wake+wk),"יוצא מהבית","אחרי "+wk+" דק׳ התארגנות",0],
+      [fmt(wake+wk+tr),"מגיע לבית הכנסת","אחרי "+tr+" דק׳ הליכה",0],
+      [fmt(tArr),"המניין מתחיל","אחרי "+rd+" דק׳ תפילין וברכות",1]
+    ];
+    tl.innerHTML=it.map(function(x){return '<li'+(x[3]?' class="k"':'')+'><span class="d"></span><div><span class="tm">'+x[0]+'</span> <b>'+x[1]+'</b>'+(x[2]?'<small>'+x[2]+'</small>':'')+'</div></li>'}).join("");
   }
-
   savePrefs();
 }
 
 ["wk","tr","rd","sl_min","sl_max"].forEach(function(id){
-  var r=$(id+"_r"),n=$(id);
-  n.addEventListener("input",function(){r.value=n.value;render()});
-  r.addEventListener("input",function(){n.value=r.value;render()});
+  var r=$(id+"_r"),nn=$(id);
+  nn.addEventListener("input",function(){r.value=nn.value;render()});
+  r.addEventListener("input",function(){nn.value=r.value;render()});
 });
-
-document.querySelectorAll("[data-tr]").forEach(function(btn){
-  btn.addEventListener("click",function(){
-    $("tr").value=btn.getAttribute("data-tr");
-    $("tr_r").value=$("tr").value;
-    render();
-  });
-});
-
-document.querySelectorAll("[data-redmode]").forEach(function(btn){
-  btn.addEventListener("click",function(){
-    setRedMode(btn.getAttribute("data-redmode"));
-    render();
-  });
-});
-
-["sel","t-arr"].forEach(function(id){
-  $(id).addEventListener("input",render);
-  $(id).addEventListener("change",render);
-});
-
+document.querySelectorAll("[data-tr]").forEach(function(b){b.addEventListener("click",function(){$("tr").value=b.getAttribute("data-tr");$("tr_r").value=$("tr").value;render()})});
+document.querySelectorAll("[data-redmode]").forEach(function(b){b.addEventListener("click",function(){setRedMode(b.getAttribute("data-redmode"));render()})});
+["sel","t-arr"].forEach(function(id){$(id).addEventListener("input",render);$(id).addEventListener("change",render)});
+function stepArr(d){var v=parse($("t-arr").value);if(v===null)v=465;$("t-arr").value=fmt(v+d);render()}
+$("arr-m").addEventListener("click",function(){stepArr(-5)});
+$("arr-p").addEventListener("click",function(){stepArr(5)});
+function goDay(d){key=addDays(key,d);autoMode=false;why="";$("dt").value=key;render()}
+$("prev").addEventListener("click",function(){goDay(-1)});
+$("next").addEventListener("click",function(){goDay(1)});
+$("daybtn").addEventListener("click",function(){try{$("dt").showPicker()}catch(e){$("dt").focus()}});
 $("auto").addEventListener("click",pickAuto);
-$("dt").addEventListener("input",function(){
-  var v=$("dt").value;if(!v)return;
-  key=v;autoMode=false;why="";render();
-});
+$("dt").addEventListener("input",function(){var v=$("dt").value;if(!v)return;key=v;autoMode=false;why="";render()});
+$("setbtn").addEventListener("click",function(){$("settings").showModal()});
+$("setclose").addEventListener("click",function(){$("settings").close()});
+$("settings").addEventListener("click",function(e){if(e.target===$("settings"))$("settings").close()});
+$("dotbtn").addEventListener("click",function(){$("pop").hidden=!$("pop").hidden});
+$("refresh").addEventListener("click",function(){if(window.api&&window.api.refresh)window.api.refresh();else mobileInit()});
 
 function merge(d){
   for(var k in d)RAW[k]=d[k];
