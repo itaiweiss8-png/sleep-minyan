@@ -49,6 +49,13 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px;vertical-align:middle}
 .dot.ok{background:#2fb344}.dot.bad{background:#e03131}.dot.wait{background:#f59f00}
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="שינה ותפילה">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#10141f">
 </head>
 <body>
 <main>
@@ -404,6 +411,11 @@ if(window.api){
     merge(m.data||{});
   });
 }else{mobileInit()}
+</script>
+<script>
+if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol)&&!window.Capacitor){
+  try{navigator.serviceWorker.register("sw.js")}catch(e){}
+}
 </script>
 </body>
 </html>
