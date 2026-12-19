@@ -391,12 +391,22 @@ function parseSite(text){var t=text.split(/\s+/).filter(Boolean),out={};
 function mobileInit(){
   var c={};try{c=JSON.parse(localStorage.getItem("times")||"{}");merge(c)}catch(e){}
   setDot("wait","טוען מהאתר...");
-  fetch("https://www.yeshiva.org.il/calendar/timestable").then(function(r){return r.text()}).then(function(h){
-    var r=parseSite(h.replace(/<[^>]+>/g," ").replace(/&nbsp;/g," "));
-    if(Object.keys(r).length<20)throw 0;
-    try{for(var k in r)c[k]=r[k];localStorage.setItem("times",JSON.stringify(c))}catch(e){}
-    setDot("ok","שאוב מהאתר ב-"+fmt(nowJer().min));merge(r);
-  }).catch(function(){setDot("bad","מבוסס על נתונים שמורים")});
+  function save(r){try{for(var k in r)c[k]=r[k];localStorage.setItem("times",JSON.stringify(c))}catch(e){}}
+  function direct(){
+    return fetch("https://www.yeshiva.org.il/calendar/timestable").then(function(r){return r.text()}).then(function(h){
+      var r=parseSite(h.replace(/<[^>]+>/g," ").replace(/&nbsp;/g," "));
+      if(Object.keys(r).length<20)throw 0;
+      save(r);setDot("ok","שאוב מהאתר ב-"+fmt(nowJer().min));merge(r);
+    });
+  }
+  // קודם הקובץ times.json שמתעדכן כל יום ב-GitHub, ואם אין אותו (למשל ב-APK) שאיבה ישירה
+  fetch("times.json?"+Date.now(),{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+    if(!j||!j.times)throw 0;
+    save(j.times);merge(j.times);
+    var u=new Date(j.updated),age=(Date.now()-u.getTime())/36e5;
+    var at=u.toLocaleString("he-IL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+    if(age<72)setDot("ok","עודכן מהאתר ב-"+at);else setDot("bad","הנתונים ישנים (עודכנו ב-"+at+")");
+  }).catch(function(){direct().catch(function(){setDot("bad","מבוסס על נתונים שמורים")})});
 }
 
 setDot("wait","טוען מהאתר...");
