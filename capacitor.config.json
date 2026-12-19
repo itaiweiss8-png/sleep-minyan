@@ -1,0 +1,6 @@
+{
+  "appId": "local.sleep.minyan",
+  "appName": "שינה וזמני תפילה",
+  "webDir": "www",
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}
