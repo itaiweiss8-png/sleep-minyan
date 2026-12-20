@@ -79,6 +79,14 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .mn.sel{background:var(--acc2);color:#fff;border-color:var(--acc2)}
 .mn.late{opacity:.5}
 .mn small{display:inline;color:inherit;opacity:.85}
+.toast{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%) translateY(-24px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:8px 16px;box-shadow:0 4px 18px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .35s,transform .35s;z-index:50;max-width:92%;text-align:center;font-size:.95rem}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.mrow{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:1px solid var(--line);border-radius:8px;margin:6px 0}
+.mrow input,.mrow select{width:100%}
+.mrow .m-place{grid-column:1/-1;text-align:start}
+.mrow .m-del{grid-column:1/-1}
+.adv{margin-top:8px;border-top:1px solid var(--line)}
+.adv summary{cursor:pointer;font-weight:700;padding:10px 0}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -97,11 +105,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
     <button id="setbtn" type="button">⚙ הגדרות</button>
   </div>
 </div>
-<section id="pop" hidden>
-  <span class="note" id="sync"></span>
-  <span class="note" id="src"></span>
-  <div class="btns"><button id="refresh" type="button">רענן עכשיו</button></div>
-</section>
+<span id="sync" hidden></span>
+<div class="toast" id="toast" role="status" aria-live="polite"><span class="dot wait"></span><span class="tx"></span></div>
 
 <div class="nav">
   <button id="prev" type="button">→ יום קודם</button>
@@ -111,6 +116,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 <input id="dt" type="date" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px" tabindex="-1">
 <span class="note center" id="now"></span>
 <span class="note center" id="why"></span>
+<span class="note center" id="src"></span>
 <div class="btns" style="justify-content:center"><button id="auto" type="button">חזרה להיום האוטומטי</button></div>
 
 <div class="chips" id="city-btns" style="justify-content:center;margin-bottom:6px">
@@ -180,12 +186,18 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
     <input id="tr" type="number" min="0" max="60" step="1" value="3"><input id="tr_r" type="range" min="0" max="60" step="1" aria-label="הגעה לבית הכנסת"></div>
   <div class="prow"><label for="rd">תפילין וברכות השחר בביהכ״נ (דקות)</label>
     <input id="rd" type="number" min="0" max="45" step="5" value="15"><input id="rd_r" type="range" min="0" max="45" step="5" aria-label="תפילין וברכות"></div>
+  <details class="adv"><summary>הגדרות נוספות (דד ליין ושעות שינה)</summary>
   <div class="prow"><label for="dl">מינימום דקות להגיע לפני סוף ק״ש (דד ליין)</label>
     <input id="dl" type="number" min="0" max="60" step="5" value="20"><input id="dl_r" type="range" min="0" max="60" step="5" aria-label="דד ליין"></div>
   <div class="prow"><label for="sl_min">שינה מינימלית (שעות)</label>
     <input id="sl_min" type="number" min="4" max="9" step="0.25" value="6.5"><input id="sl_min_r" type="range" min="4" max="9" step="0.25" aria-label="שינה מינימלית"></div>
   <div class="prow"><label for="sl_max">שינה רגילה (שעות)</label>
     <input id="sl_max" type="number" min="4" max="11" step="0.25" value="7.5"><input id="sl_max_r" type="range" min="4" max="11" step="0.25" aria-label="שינה רגילה"></div>
+  </details>
+  <h2 style="margin-top:16px"><span>המניינים שלי</span></h2>
+  <span class="note" id="m-city-name"></span>
+  <div id="m-edit"></div>
+  <div class="btns"><button id="m-add" type="button">+ הוסף מניין</button><button id="m-reset" type="button">שחזר ברירת מחדל</button></div>
 </dialog>
 </main>
 <script>
@@ -245,10 +257,47 @@ function nowJer(){
 }
 function label(key){var p=key.split("-").map(Number),w=new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay();return "יום "+DAYS[w]+" "+pad(p[2])+"/"+pad(p[1])}
 
-var key,day,autoMode=true,why="",syncMsg="",redMode="hodu",selMn="",city="jer";
-var MINYANIM=[{city:"jer",id:"j1",place:"ירושלים",t:"5:30",kind:"k"},{city:"jer",id:"j2",place:"ירושלים",t:"6:00"},{city:"jer",id:"j3",place:"ירושלים",t:"6:30"},{city:"jer",id:"j4",place:"ירושלים",t:"6:55"},{city:"jer",id:"j5",place:"ירושלים",t:"7:30"},{city:"jer",id:"j6",place:"ירושלים",t:"7:45"},{city:"jer",id:"j7",place:"ירושלים",t:"8:00"},{city:"jer",id:"j8",place:"ירושלים",t:"8:30"},{city:"jer",id:"j9",place:"ירושלים",t:"9:00"},
+var key,day,autoMode=true,why="",syncMsg="",redMode="hodu",selMn="",city="jer",userRefresh=false,toastT;
+var MINYANIM_DEFAULT=[{city:"jer",id:"j1",place:"ירושלים",t:"5:30",kind:"k"},{city:"jer",id:"j2",place:"ירושלים",t:"6:00"},{city:"jer",id:"j3",place:"ירושלים",t:"6:30"},{city:"jer",id:"j4",place:"ירושלים",t:"6:55"},{city:"jer",id:"j5",place:"ירושלים",t:"7:30"},{city:"jer",id:"j6",place:"ירושלים",t:"7:45"},{city:"jer",id:"j7",place:"ירושלים",t:"8:00"},{city:"jer",id:"j8",place:"ירושלים",t:"8:30"},{city:"jer",id:"j9",place:"ירושלים",t:"9:00"},
 {city:"kad",id:"o1",place:"קדימה-צורן · אוהל משה",t:"6:30"},
 {city:"kad",id:"b1",place:"קדימה-צורן · באר יצחק",n:-26},{city:"kad",id:"b2",place:"קדימה-צורן · באר יצחק",t:"7:00"},{city:"kad",id:"b3",place:"קדימה-צורן · באר יצחק",t:"7:45"},{city:"kad",id:"b4",place:"קדימה-צורן · באר יצחק",t:"8:30"}];
+function cloneM(a){return JSON.parse(JSON.stringify(a))}
+var MINYANIM=cloneM(MINYANIM_DEFAULT);
+try{var sm=JSON.parse(localStorage.getItem("sleep_minyanim_v1"));if(Array.isArray(sm))MINYANIM=sm}catch(e){}
+function saveM(){try{localStorage.setItem("sleep_minyanim_v1",JSON.stringify(MINYANIM))}catch(e){}}
+function mEditor(){
+  var box=$("m-edit");box.innerHTML="";
+  $("m-city-name").textContent="מניינים ב"+(city==="kad"?"קדימה-צורן":"ירושלים")+" (העיר שנבחרה כרגע). השינויים נשמרים אוטומטית.";
+  MINYANIM.filter(function(m){return m.city===city}).forEach(function(m){
+    var r=document.createElement("div");r.className="mrow";
+    r.innerHTML='<input class="m-place" type="text" placeholder="בית כנסת / מקום"><select class="m-mode"><option value="t">שעה קבועה</option><option value="n">דקות לפני הנץ</option></select><select class="m-kind"><option value="h">הודו</option><option value="k">קורבנות</option></select><input class="m-t" type="time" dir="ltr"><input class="m-n" type="number" min="0" max="120" placeholder="דקות לפני הנץ"><button type="button" class="m-del">מחק</button>';
+    var q=function(c){return r.querySelector(c)};
+    q(".m-place").value=m.place||"";
+    q(".m-mode").value=m.n!==undefined?"n":"t";
+    q(".m-kind").value=m.kind==="k"?"k":"h";
+    q(".m-t").value=m.t?fmt(parse(m.t)):"07:00";
+    q(".m-n").value=m.n!==undefined?Math.abs(m.n):"";
+    function vis(){var n=q(".m-mode").value==="n";q(".m-t").style.display=n?"none":"";q(".m-n").style.display=n?"":"none"}
+    function upd(){
+      m.place=q(".m-place").value.trim()||"מניינים";m.kind=q(".m-kind").value;
+      if(q(".m-mode").value==="n"){if(!q(".m-n").value)q(".m-n").value=20;delete m.t;m.n=-(+q(".m-n").value)}
+      else{delete m.n;m.t=q(".m-t").value||"07:00"}
+      vis();saveM();render();
+    }
+    r.querySelectorAll("input,select").forEach(function(e){e.addEventListener("input",upd);e.addEventListener("change",upd)});
+    q(".m-del").addEventListener("click",function(){MINYANIM.splice(MINYANIM.indexOf(m),1);saveM();mEditor();render()});
+    vis();box.appendChild(r);
+  });
+}
+$("m-add").addEventListener("click",function(){
+  MINYANIM.push({city:city,id:"u"+Date.now(),place:city==="kad"?"קדימה-צורן":"ירושלים",t:"07:00",kind:"h"});
+  saveM();mEditor();render();var c=$("m-edit").children;c[c.length-1].scrollIntoView({block:"nearest"});
+});
+$("m-reset").addEventListener("click",function(){
+  if(!confirm("לשחזר את רשימת המניינים של העיר הזו לברירת המחדל?"))return;
+  MINYANIM=MINYANIM.filter(function(m){return m.city!==city}).concat(cloneM(MINYANIM_DEFAULT.filter(function(m){return m.city===city})));
+  saveM();selMn="";mEditor();render();
+});
 function mtime(m,d){return m.n!==undefined?d.netz+m.n:parse(m.t)}
 function renderMinyanim(d,ks,total,dl){
   var g={},order=[];
@@ -335,6 +384,7 @@ function render(){
 
   var cur=selMn?MINYANIM.filter(function(m){return m.id===selMn})[0]:null,lim=redTarget;
   if(cur&&cur.city!==city){selMn="";cur=null}
+  if(selMn&&!cur)selMn="";
   if(cur){$("t-arr").value=fmt(mtime(cur,day));lim=cur.kind==="k"?ks-dl-15:ks-dl}
   var tArr=parse($("t-arr").value),tl=$("tl");
   $("hero-sub").textContent="הלילה שלפני "+label(key)+" · "+(city==="kad"?"קדימה-צורן":"ירושלים");
@@ -365,7 +415,7 @@ function render(){
 document.querySelectorAll("[data-tr]").forEach(function(b){b.addEventListener("click",function(){$("tr").value=b.getAttribute("data-tr");$("tr_r").value=$("tr").value;render()})});
 document.querySelectorAll("[data-redmode]").forEach(function(b){b.addEventListener("click",function(){setRedMode(b.getAttribute("data-redmode"));render()})});
 $("t-arr").addEventListener("input",function(){selMn=""});
-function setCity(c){city=c;selMn="";if(autoMode)pickAuto();else render()}
+function setCity(c){city=c;selMn="";mEditor();if(autoMode)pickAuto();else render()}
 document.querySelectorAll("[data-city]").forEach(function(b){b.addEventListener("click",function(){setCity(b.getAttribute("data-city"))})});
 $("city0").addEventListener("change",function(){setCity($("city0").value)});
 $("mn-list").addEventListener("click",function(e){var b=e.target.closest("[data-mn]");if(!b)return;selMn=b.getAttribute("data-mn");render()});
@@ -379,11 +429,10 @@ $("next").addEventListener("click",function(){goDay(1)});
 $("daybtn").addEventListener("click",function(){try{$("dt").showPicker()}catch(e){$("dt").focus()}});
 $("auto").addEventListener("click",pickAuto);
 $("dt").addEventListener("input",function(){var v=$("dt").value;if(!v)return;key=v;autoMode=false;why="";render()});
-$("setbtn").addEventListener("click",function(){$("settings").showModal()});
+$("setbtn").addEventListener("click",function(){mEditor();$("settings").showModal()});
 $("setclose").addEventListener("click",function(){$("settings").close()});
 $("settings").addEventListener("click",function(e){if(e.target===$("settings"))$("settings").close()});
-$("dotbtn").addEventListener("click",function(){$("pop").hidden=!$("pop").hidden});
-$("refresh").addEventListener("click",function(){if(window.api&&window.api.refresh)window.api.refresh();else mobileInit()});
+$("dotbtn").addEventListener("click",function(){userRefresh=true;showToast("wait","מרענן מהאתר...");if(window.api&&window.api.refresh)window.api.refresh();else mobileInit()});
 
 function merge(d){
   for(var k in d)RAW[k]=d[k];
@@ -392,7 +441,8 @@ function merge(d){
 
 loadPrefs();
 ["wk","tr","rd","dl","sl_min","sl_max"].forEach(function(id){$(id+"_r").value=$(id).value});
-function setDot(c,t){$("dot").className="dot "+c;syncMsg=t;$("sync").textContent=t}
+function showToast(c,t){var el=$("toast");el.querySelector(".dot").className="dot "+c;el.querySelector(".tx").textContent=t;el.classList.add("show");clearTimeout(toastT);if(c!=="wait")toastT=setTimeout(function(){el.classList.remove("show")},3200)}
+function setDot(c,t){$("dot").className="dot "+c;syncMsg=t;$("sync").textContent=t;if(userRefresh)showToast(c,t);if(c!=="wait")userRefresh=false}
 function parseSite(text){var t=text.split(/\s+/).filter(Boolean),out={};
   for(var i=0;i<t.length;i++){var d=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t[i]);if(!d)continue;
     var r=t.slice(i+1,i+15);if(r.length<14||!r.every(function(x){return /^\d{1,2}:\d{2}$/.test(x)}))continue;
@@ -417,7 +467,7 @@ function mobileInit(){
     save(j.times);merge(j.times);
     var u=new Date(j.updated),age=(Date.now()-u.getTime())/36e5;
     var at=u.toLocaleString("he-IL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
-    if(age<72)setDot("ok","עודכן מהאתר ב-"+at);else setDot("bad","הנתונים ישנים (עודכנו ב-"+at+")");
+    if(age<72)setDot("ok",(j.source==="hebcal"?"עודכן ממקור חלופי (Hebcal) ב-":"עודכן מהאתר ב-")+at);else setDot("bad","הנתונים ישנים (עודכנו ב-"+at+")");
   }).catch(function(){direct().catch(function(){setDot("bad","מבוסס על נתונים שמורים")})});
 }
 
