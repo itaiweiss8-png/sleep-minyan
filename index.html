@@ -73,6 +73,12 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;width:calc(100% - 24px);max-width:520px;max-height:88vh;overflow:auto;padding:16px}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 :root.shabbat{--acc:#c58a00;--acc2:#8f63d9}
+.mnl b{display:block;margin:10px 0 2px}
+.mn{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:start;margin:4px 0;padding:8px 10px;border-radius:8px}
+.mn .tm{font-weight:700;direction:ltr;font-variant-numeric:tabular-nums;display:inline-block;min-width:3.6rem}
+.mn.sel{background:var(--acc2);color:#fff;border-color:var(--acc2)}
+.mn.late{opacity:.5}
+.mn small{display:inline;color:inherit;opacity:.85}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -109,6 +115,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 
 <div class="hero">
   <small id="hero-sub"></small>
+  <div id="ks-line" style="font-weight:700;margin:2px 0 6px"></div>
   <div class="two">
     <div><small>קימה</small><div class="big" id="res-wake">--:--</div></div>
     <div><small>שינה (בין)</small><div class="big sm" id="res-sleep">--:--</div></div>
@@ -121,6 +128,12 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
   </div>
   <small id="res-warn" style="color:var(--acc);font-weight:700;margin-top:8px"></small>
 </div>
+
+<section>
+<h2>בחר מניין</h2>
+<span class="note">לחץ על מניין כדי לכוון אליו את הקימה. מניינים אחרי הדד ליין מעומעמים.</span>
+<div id="mn-list"></div>
+</section>
 
 <section>
 <h2>ציר זמן</h2>
@@ -141,7 +154,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 
 <section>
 <h2>זמני היום</h2>
-<div class="grid3" style="grid-template-columns:1fr 1fr">
+<div class="grid3">
+  <div class="box"><span class="lbl">סוף זמן ק״ש</span><span class="val" id="d-ks"></span></div>
   <div class="box"><span class="lbl">הנץ החמה</span><span class="val" id="d-netz"></span></div>
   <div class="box"><span class="lbl">סוף זמן תפילה</span><span class="val" id="d-tef"></span></div>
 </div>
@@ -160,6 +174,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
     <input id="tr" type="number" min="0" max="60" step="1" value="3"><input id="tr_r" type="range" min="0" max="60" step="1" aria-label="הגעה לבית הכנסת"></div>
   <div class="prow"><label for="rd">תפילין וברכות השחר בביהכ״נ (דקות)</label>
     <input id="rd" type="number" min="0" max="45" step="5" value="15"><input id="rd_r" type="range" min="0" max="45" step="5" aria-label="תפילין וברכות"></div>
+  <div class="prow"><label for="dl">מינימום דקות להגיע לפני סוף ק״ש (דד ליין)</label>
+    <input id="dl" type="number" min="0" max="60" step="5" value="20"><input id="dl_r" type="range" min="0" max="60" step="5" aria-label="דד ליין"></div>
   <div class="prow"><label for="sl_min">שינה מינימלית (שעות)</label>
     <input id="sl_min" type="number" min="4" max="9" step="0.25" value="6.5"><input id="sl_min_r" type="range" min="4" max="9" step="0.25" aria-label="שינה מינימלית"></div>
   <div class="prow"><label for="sl_max">שינה רגילה (שעות)</label>
@@ -221,7 +237,22 @@ function nowJer(){
 }
 function label(key){var p=key.split("-").map(Number),w=new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay();return "יום "+DAYS[w]+" "+pad(p[2])+"/"+pad(p[1])}
 
-var key,day,autoMode=true,why="",syncMsg="",redMode="hodu";
+var key,day,autoMode=true,why="",syncMsg="",redMode="hodu",selMn="";
+var MINYANIM=[{id:"j1",place:"ירושלים",t:"5:30",kind:"k"},{id:"j2",place:"ירושלים",t:"6:00"},{id:"j3",place:"ירושלים",t:"6:30"},{id:"j4",place:"ירושלים",t:"6:55"},{id:"j5",place:"ירושלים",t:"7:30"},{id:"j6",place:"ירושלים",t:"7:45"},{id:"j7",place:"ירושלים",t:"8:00"},{id:"j8",place:"ירושלים",t:"8:30"},{id:"j9",place:"ירושלים",t:"9:00"},
+{id:"o1",place:"קדימה-צורן · אוהל משה",t:"6:30"},
+{id:"b1",place:"קדימה-צורן · באר יצחק",n:-26},{id:"b2",place:"קדימה-צורן · באר יצחק",t:"7:00"},{id:"b3",place:"קדימה-צורן · באר יצחק",t:"7:45"},{id:"b4",place:"קדימה-צורן · באר יצחק",t:"8:30"}];
+function mtime(m,d){return m.n!==undefined?d.netz+m.n:parse(m.t)}
+function renderMinyanim(d,ks,total,dl){
+  var g={},order=[];
+  MINYANIM.forEach(function(m){if(!g[m.place]){g[m.place]=[];order.push(m.place)}g[m.place].push(m)});
+  $("mn-list").innerHTML=order.map(function(pl){
+    g[pl].sort(function(a,b){return mtime(a,d)-mtime(b,d)});
+    return '<div class="mnl"><b>'+pl+'</b>'+g[pl].map(function(m){
+      var t=mtime(m,d),late=t>(m.kind==="k"?ks-dl-15:ks-dl);
+      return '<button type="button" class="mn'+(m.id===selMn?" sel":"")+(late?" late":"")+'" data-mn="'+m.id+'"><span><span class="tm">'+fmt(t)+'</span> '+(m.kind==="k"?"קורבנות":"הודו")+(m.n!==undefined?" <small>("+Math.abs(m.n)+" דק׳ לפני הנץ)</small>":"")+'</span><span>'+(late?"אחרי הדד ליין":"קימה "+fmt(t-total))+'</span></button>';
+    }).join("")+"</div>";
+  }).join("");
+}
 
 function setRedMode(m){
   redMode=m;
@@ -235,7 +266,7 @@ function savePrefs(){
     localStorage.setItem("sleep_prefs_v2",JSON.stringify({
       sel:$("sel").value,wk:$("wk").value,tr:$("tr").value,rd:$("rd").value,
       sl_min:$("sl_min").value,sl_max:$("sl_max").value,
-      arr:$("t-arr").value,redMode:redMode
+      arr:$("t-arr").value,redMode:redMode,dl:$("dl").value,mn:selMn
     }));
   }catch(e){}
 }
@@ -249,6 +280,8 @@ function loadPrefs(){
     if(p.rd)$("rd").value=p.rd;
     if(p.sl_min)$("sl_min").value=p.sl_min;
     if(p.sl_max)$("sl_max").value=p.sl_max;
+    if(p.dl)$("dl").value=p.dl;
+    if(p.mn)selMn=p.mn;
     var av=p.arr||p.hodu||p.korb;
     if(av && parse(av)!==null)$("t-arr").value=av;
     if(p.redMode)setRedMode(p.redMode==="ks"?"hodu":p.redMode);
@@ -278,7 +311,11 @@ function render(){
 
   var wk=num("wk"),tr=num("tr"),rd=num("rd"),total=wk+tr+rd,slMin=num("sl_min")*60,slMax=num("sl_max")*60;
 
-  var offset=redMode==="korb"?35:20,redTarget=ks-offset;
+  var dl=num("dl"),offset=redMode==="korb"?dl+15:dl,redTarget=ks-offset;
+  $("ks-line").textContent="סוף זמן ק״ש ("+(isGra?"גר״א":"מג״א")+"): "+fmt(ks)+" · להגיע לקריאת שמע לפחות "+dl+" דק׳ לפניו";
+  $("d-ks").textContent=fmt(ks);
+  document.querySelector('[data-redmode="hodu"]').textContent="מגיע להודו ("+dl+" דק׳ לפני סוף ק״ש)";
+  document.querySelector('[data-redmode="korb"]').textContent="מגיע לקורבנות ("+(dl+15)+" דק׳ לפני סוף ק״ש)";
   $("red-target").textContent=fmt(redTarget);
   $("red-target-note").textContent=redMode==="korb"?"קורבנות של המניין האחרון":"הודו של המניין האחרון";
   $("red-arr").textContent=fmt(redTarget-rd);
@@ -286,6 +323,8 @@ function render(){
   $("red-sleep").textContent=fmt(redTarget-total-slMax)+" – "+fmt(redTarget-total-slMin);
   $("red-sl-note").textContent="כניסה לשינה בין "+num("sl_max")+" ש׳ (רגילה) ל-"+num("sl_min")+" ש׳ (מינ׳)";
 
+  var cur=selMn?MINYANIM.filter(function(m){return m.id===selMn})[0]:null,lim=redTarget;
+  if(cur){$("t-arr").value=fmt(mtime(cur,day));lim=cur.kind==="k"?ks-dl-15:ks-dl}
   var tArr=parse($("t-arr").value),tl=$("tl");
   $("hero-sub").textContent="הלילה שלפני "+label(key);
   if(tArr===null){$("res-wake").textContent="--:--";$("res-sleep").textContent="--:--";$("res-warn").textContent="";tl.innerHTML="";}
@@ -293,7 +332,7 @@ function render(){
     var wake=tArr-total;
     $("res-wake").textContent=fmt(wake);
     $("res-sleep").textContent=fmt(wake-slMax)+" – "+fmt(wake-slMin);
-    $("res-warn").textContent=tArr>redTarget?"השעה הזו אחרי הקו האדום ("+fmt(redTarget)+"). המניין האחרון מתחיל לפניה.":"";
+    $("res-warn").textContent=tArr>lim?"המניין הזה אחרי הדד ליין ("+fmt(lim)+"): פחות מ-"+dl+" דק׳ לפני סוף ק״ש.":"";
     var it=[
       [fmt(wake-slMax)+"–"+fmt(wake-slMin),"נכנס לשינה","בין "+num("sl_max")+" ל-"+num("sl_min")+" שעות שינה",0],
       [fmt(wake),"קימה","",1],
@@ -303,18 +342,21 @@ function render(){
     ];
     tl.innerHTML=it.map(function(x){return '<li'+(x[3]?' class="k"':'')+'><span class="d"></span><div><span class="tm">'+x[0]+'</span> <b>'+x[1]+'</b>'+(x[2]?'<small>'+x[2]+'</small>':'')+'</div></li>'}).join("");
   }
+  renderMinyanim(day,ks,total,dl);
   savePrefs();
 }
 
-["wk","tr","rd","sl_min","sl_max"].forEach(function(id){
+["wk","tr","rd","dl","sl_min","sl_max"].forEach(function(id){
   var r=$(id+"_r"),nn=$(id);
   nn.addEventListener("input",function(){r.value=nn.value;render()});
   r.addEventListener("input",function(){nn.value=r.value;render()});
 });
 document.querySelectorAll("[data-tr]").forEach(function(b){b.addEventListener("click",function(){$("tr").value=b.getAttribute("data-tr");$("tr_r").value=$("tr").value;render()})});
 document.querySelectorAll("[data-redmode]").forEach(function(b){b.addEventListener("click",function(){setRedMode(b.getAttribute("data-redmode"));render()})});
+$("t-arr").addEventListener("input",function(){selMn=""});
+$("mn-list").addEventListener("click",function(e){var b=e.target.closest("[data-mn]");if(!b)return;selMn=b.getAttribute("data-mn");render()});
 ["sel","t-arr"].forEach(function(id){$(id).addEventListener("input",render);$(id).addEventListener("change",render)});
-function stepArr(d){var v=parse($("t-arr").value);if(v===null)v=465;$("t-arr").value=fmt(v+d);render()}
+function stepArr(d){selMn="";var v=parse($("t-arr").value);if(v===null)v=465;$("t-arr").value=fmt(v+d);render()}
 $("arr-m").addEventListener("click",function(){stepArr(-5)});
 $("arr-p").addEventListener("click",function(){stepArr(5)});
 function goDay(d){key=addDays(key,d);autoMode=false;why="";$("dt").value=key;render()}
@@ -335,7 +377,7 @@ function merge(d){
 }
 
 loadPrefs();
-["wk","tr","rd","sl_min","sl_max"].forEach(function(id){$(id+"_r").value=$(id).value});
+["wk","tr","rd","dl","sl_min","sl_max"].forEach(function(id){$(id+"_r").value=$(id).value});
 function setDot(c,t){$("dot").className="dot "+c;syncMsg=t;$("sync").textContent=t}
 function parseSite(text){var t=text.split(/\s+/).filter(Boolean),out={};
   for(var i=0;i<t.length;i++){var d=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t[i]);if(!d)continue;
