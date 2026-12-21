@@ -262,12 +262,87 @@ var MINYANIM_DEFAULT=[{city:"jer",id:"j1",place:"ירושלים",t:"5:30",kind:"
 {city:"kad",id:"o1",place:"קדימה-צורן · אוהל משה",t:"6:30"},
 {city:"kad",id:"b1",place:"קדימה-צורן · באר יצחק",n:-26},{city:"kad",id:"b2",place:"קדימה-צורן · באר יצחק",t:"7:00"},{city:"kad",id:"b3",place:"קדימה-צורן · באר יצחק",t:"7:45"},{city:"kad",id:"b4",place:"קדימה-צורן · באר יצחק",t:"8:30"}];
 function cloneM(a){return JSON.parse(JSON.stringify(a))}
-var MINYANIM=cloneM(MINYANIM_DEFAULT);
-try{var sm=JSON.parse(localStorage.getItem("sleep_minyanim_v1"));if(Array.isArray(sm))MINYANIM=sm}catch(e){}
-function saveM(){try{localStorage.setItem("sleep_minyanim_v1",JSON.stringify(MINYANIM))}catch(e){}}
+// ===== מניינים משותפים (Firebase Realtime Database, דרך REST) =====
+// הדביקו כאן את כתובת מסד הנתונים, למשל "https://my-project-default-rtdb.firebaseio.com". אם ריק, הכול נשמר מקומית בלבד.
+var SYNC_URL="";
+var LS_REMOTE="sleep_minyanim_remote_v1",LS_PEND="sleep_minyanim_pending_v1";
+var REMOTE={},PENDING={},syncState="",pushT={},flushing=false;
+function lsGet(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v&&typeof v==="object"?v:d}catch(e){return d}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+REMOTE=lsGet(LS_REMOTE,{});PENDING=lsGet(LS_PEND,{});
+// ברירות המחדל + מה שנשמר במסד (הוספות, עריכות ומחיקות), ועליהם שינויים שעוד לא נשלחו
+function buildM(){
+  var map={},all=Object.assign({},REMOTE,PENDING);
+  MINYANIM_DEFAULT.forEach(function(m){map[m.id]=cloneM([m])[0]});
+  Object.keys(all).forEach(function(id){
+    var r=all[id];
+    if(!r||r.__del){delete map[id];return}           // __del = מחיקה מקומית שממתינה לשליחה
+    if(r.deleted){delete map[id];return}             // מחיקת ברירת מחדל שנשמרה במסד
+    var e=Object.assign({id:id},r);delete e.ts;map[id]=e;
+  });
+  return Object.keys(map).map(function(id){return map[id]});
+}
+var MINYANIM=buildM();
+// מעבר חד פעמי: מניינים שהוספת בעבר ונשמרו רק במכשיר הזה יעלו למסד
+try{
+  var old=JSON.parse(localStorage.getItem("sleep_minyanim_v1"));
+  if(Array.isArray(old)&&!localStorage.getItem("sleep_minyanim_migrated")){
+    old.forEach(function(m){if(/^u/.test(m.id)){var e={city:m.city,place:m.place,kind:m.kind||"h"};if(m.n!==undefined)e.n=m.n;else e.t=m.t;PENDING[m.id]=e}});
+    lsSet(LS_PEND,PENDING);localStorage.setItem("sleep_minyanim_migrated","1");MINYANIM=buildM();
+  }
+}catch(e){}
+function entryOf(m){var e={city:m.city,place:m.place,kind:m.kind==="k"?"k":"h"};if(m.n!==undefined)e.n=m.n;else e.t=m.t||"07:00";return e}
+function isDefault(id){return MINYANIM_DEFAULT.some(function(d){return d.id===id})}
+function syncLabel(){return !SYNC_URL?"שמור במכשיר הזה בלבד":syncState==="ok"?"מסונכרן לכולם":syncState==="bad"?"אין חיבור, יסונכרן כשיחזור":"מסנכרן..."}
+function paintSync(){var el=$("m-sync");if(el)el.textContent=syncLabel()}
+// שינוי מקומי שנשלח למסד (עם השהיה קצרה כדי לא לשלוח על כל הקשה)
+function queuePush(id,entry){
+  PENDING[id]=entry;lsSet(LS_PEND,PENDING);
+  clearTimeout(pushT[id]);pushT[id]=setTimeout(flush,700);
+}
+function saveOne(m){queuePush(m.id,Object.assign(entryOf(m),{ts:Date.now()}))}
+function deleteOne(m){
+  // מניין שהוסף על ידי משתמש נמחק לגמרי, ברירת מחדל מסומנת כמחוקה
+  queuePush(m.id,isDefault(m.id)?{deleted:true,ts:Date.now(),__del:1}:{__del:1,__rm:1});
+}
+function saveM(){if(!SYNC_URL)lsSet(LS_REMOTE,Object.assign({},REMOTE,PENDING))}
+function flush(){
+  if(!SYNC_URL||flushing)return Promise.resolve();
+  var ids=Object.keys(PENDING);if(!ids.length)return Promise.resolve();
+  flushing=true;
+  return Promise.all(ids.map(function(id){
+    var e=PENDING[id],url=SYNC_URL+"/minyanim/"+encodeURIComponent(id)+".json";
+    var rm=e.__rm,body=Object.assign({},e);delete body.__del;delete body.__rm;
+    return fetch(url,rm?{method:"DELETE"}:{method:"PUT",body:JSON.stringify(body)}).then(function(r){
+      if(!r.ok)throw 0;
+      if(PENDING[id]===e){delete PENDING[id];if(rm)delete REMOTE[id];else REMOTE[id]=body}
+    });
+  })).then(function(){syncState="ok"}).catch(function(){syncState="bad"}).then(function(){
+    flushing=false;lsSet(LS_PEND,PENDING);lsSet(LS_REMOTE,REMOTE);paintSync();
+  });
+}
+// משיכת המצב העדכני מהמסד
+function pullM(){
+  if(!SYNC_URL)return Promise.resolve();
+  return flush().then(function(){return fetch(SYNC_URL+"/minyanim.json")}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+    REMOTE=j&&typeof j==="object"?j:{};lsSet(LS_REMOTE,REMOTE);syncState="ok";
+    MINYANIM=buildM();
+    var ae=document.activeElement,typing=ae&&$("m-edit").contains(ae);
+    if(!typing)mEditor();
+    render();
+  }).catch(function(){syncState="bad"}).then(paintSync);
+}
+function syncInit(){
+  if(!SYNC_URL){paintSync();return}
+  pullM();
+  setInterval(pullM,60000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)pullM()});
+  window.addEventListener("online",pullM);
+}
 function mEditor(){
   var box=$("m-edit");box.innerHTML="";
-  $("m-city-name").textContent="מניינים ב"+(city==="kad"?"קדימה-צורן":"ירושלים")+" (העיר שנבחרה כרגע). השינויים נשמרים אוטומטית.";
+  $("m-city-name").innerHTML="מניינים ב"+(city==="kad"?"קדימה-צורן":"ירושלים")+" (העיר שנבחרה כרגע). השינויים נשמרים אוטומטית ונראים לכל המשתמשים. <b id=\"m-sync\"></b>";
+  paintSync();
   MINYANIM.filter(function(m){return m.city===city}).forEach(function(m){
     var r=document.createElement("div");r.className="mrow";
     r.innerHTML='<input class="m-place" type="text" placeholder="בית כנסת / מקום"><select class="m-mode"><option value="t">שעה קבועה</option><option value="n">דקות לפני הנץ</option></select><select class="m-kind"><option value="h">הודו</option><option value="k">קורבנות</option></select><input class="m-t" type="time" dir="ltr"><input class="m-n" type="number" min="0" max="120" placeholder="דקות לפני הנץ"><button type="button" class="m-del">מחק</button>';
@@ -282,22 +357,30 @@ function mEditor(){
       m.place=q(".m-place").value.trim()||"מניינים";m.kind=q(".m-kind").value;
       if(q(".m-mode").value==="n"){if(!q(".m-n").value)q(".m-n").value=20;delete m.t;m.n=-(+q(".m-n").value)}
       else{delete m.n;m.t=q(".m-t").value||"07:00"}
-      vis();saveM();render();
+      vis();saveM();saveOne(m);render();
     }
     r.querySelectorAll("input,select").forEach(function(e){e.addEventListener("input",upd);e.addEventListener("change",upd)});
-    q(".m-del").addEventListener("click",function(){MINYANIM.splice(MINYANIM.indexOf(m),1);saveM();mEditor();render()});
+    q(".m-del").addEventListener("click",function(){if(!confirm("למחוק את המניין לכולם?"))return;MINYANIM.splice(MINYANIM.indexOf(m),1);saveM();deleteOne(m);mEditor();render()});
     vis();box.appendChild(r);
   });
 }
 $("m-add").addEventListener("click",function(){
-  MINYANIM.push({city:city,id:"u"+Date.now(),place:city==="kad"?"קדימה-צורן":"ירושלים",t:"07:00",kind:"h"});
-  saveM();mEditor();render();var c=$("m-edit").children;c[c.length-1].scrollIntoView({block:"nearest"});
+  MINYANIM.push({city:city,id:"u"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),place:city==="kad"?"קדימה-צורן":"ירושלים",t:"07:00",kind:"h"});
+  saveOne(MINYANIM[MINYANIM.length-1]);saveM();mEditor();render();var c=$("m-edit").children;c[c.length-1].scrollIntoView({block:"nearest"});
 });
 $("m-reset").addEventListener("click",function(){
-  if(!confirm("לשחזר את רשימת המניינים של העיר הזו לברירת המחדל?"))return;
-  MINYANIM=MINYANIM.filter(function(m){return m.city!==city}).concat(cloneM(MINYANIM_DEFAULT.filter(function(m){return m.city===city})));
+  if(!confirm("לשחזר את רשימת המניינים של העיר הזו לברירת המחדל? זה ימחק את התוספות והשינויים גם אצל כל המשתמשים."))return;
+  var cur=MINYANIM.filter(function(m){return m.city===city});
+  cur.forEach(function(m){queuePush(m.id,{__del:1,__rm:1})});          // מוחקים הכול בעיר הזו מהמסד
+  MINYANIM_DEFAULT.filter(function(m){return m.city===city}).forEach(function(m){delete PENDING[m.id];if(SYNC_URL&&REMOTE[m.id])PENDING[m.id]={__del:1,__rm:1}});
+  if(!SYNC_URL){MINYANIM=MINYANIM.filter(function(m){return m.city!==city}).concat(cloneM(MINYANIM_DEFAULT.filter(function(m){return m.city===city})))}
+  else MINYANIM=buildM_afterReset();
   saveM();selMn="";mEditor();render();
 });
+function buildM_afterReset(){
+  var keep=MINYANIM.filter(function(m){return m.city!==city});
+  return keep.concat(cloneM(MINYANIM_DEFAULT.filter(function(m){return m.city===city})));
+}
 function mtime(m,d){return m.n!==undefined?d.netz+m.n:parse(m.t)}
 function renderMinyanim(d,ks,total,dl){
   var g={},order=[];
@@ -473,6 +556,7 @@ function mobileInit(){
 
 setDot("wait","טוען מהאתר...");
 pickAuto();
+syncInit();
 
 if(window.api){
   window.api.getTimes().then(function(d){merge(d||{})});
