@@ -264,7 +264,7 @@ var MINYANIM_DEFAULT=[{city:"jer",id:"j1",place:"ירושלים",t:"5:30",kind:"
 function cloneM(a){return JSON.parse(JSON.stringify(a))}
 // ===== מניינים משותפים (Firebase Realtime Database, דרך REST) =====
 // הדביקו כאן את כתובת מסד הנתונים, למשל "https://my-project-default-rtdb.firebaseio.com". אם ריק, הכול נשמר מקומית בלבד.
-var SYNC_URL="";
+var SYNC_URL="https://my-schedule-46484-default-rtdb.firebaseio.com";
 var LS_REMOTE="sleep_minyanim_remote_v1",LS_PEND="sleep_minyanim_pending_v1";
 var REMOTE={},PENDING={},syncState="",pushT={},flushing=false;
 function lsGet(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v&&typeof v==="object"?v:d}catch(e){return d}}
