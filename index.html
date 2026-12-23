@@ -313,7 +313,7 @@ function flush(){
   return Promise.all(ids.map(function(id){
     var e=PENDING[id],url=SYNC_URL+"/minyanim/"+encodeURIComponent(id)+".json";
     var rm=e.__rm,body=Object.assign({},e);delete body.__del;delete body.__rm;
-    return fetch(url,rm?{method:"DELETE"}:{method:"PUT",body:JSON.stringify(body)}).then(function(r){
+    return fetch(url,rm?{method:"DELETE",keepalive:true}:{method:"PUT",body:JSON.stringify(body),keepalive:true}).then(function(r){
       if(!r.ok)throw 0;
       if(PENDING[id]===e){delete PENDING[id];if(rm)delete REMOTE[id];else REMOTE[id]=body}
     });
@@ -332,6 +332,9 @@ function pullM(){
     render();
   }).catch(function(){syncState="bad"}).then(paintSync);
 }
+document.addEventListener("visibilitychange",function(){if(document.hidden)flush()});
+window.addEventListener("pagehide",function(){flush()});
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}   // מבקש מהדפדפן לא למחוק את הנתונים השמורים
 function syncInit(){
   if(!SYNC_URL){paintSync();return}
   pullM();
