@@ -6,9 +6,11 @@ const URL = "https://www.yeshiva.org.il/calendar/timestable";
 
 (async () => {
   const b = await chromium.launch();
+  // האתר חוסם דפדפן ישן, לכן מזדהים לפי הגרסה האמיתית של Chromium שרץ עכשיו
+  const major = b.version().split(".")[0];
   const p = await b.newPage({
     locale: "he-IL",
-    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+    userAgent: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`
   });
   let r = {}, text = "";
   try {

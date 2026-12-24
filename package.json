@@ -1,0 +1,25 @@
+{
+  "name": "sleep-minyan",
+  "version": "1.0.0",
+  "description": "שינה וזמני תפילה",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win portable",
+    "build:mac": "electron-builder --mac dmg"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "local.sleep.minyan",
+    "productName": "שינה וזמני תפילה",
+    "files": [
+      "main.js",
+      "preload.js",
+      "times.js",
+      "index.html"
+    ]
+  }
+}
